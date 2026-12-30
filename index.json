@@ -1,0 +1,30 @@
+{
+  "format": "englishvault-feed-index",
+  "version": 1,
+  "examTarget": "考研英语一",
+  "updatedAt": "2026-12-30T02:52:41Z",
+  "latestDate": "2026-12-30",
+  "totalDays": 1,
+  "totalArticles": 12,
+  "days": [
+    {
+      "dateKey": "2026-12-30",
+      "count": 12,
+      "path": "archive/2026-12/2026-12-30.json",
+      "sources": [
+        "The Conversation",
+        "The Guardian"
+      ],
+      "topics": [
+        "教育与社会",
+        "文化与教育",
+        "社会与学术",
+        "社会与政策",
+        "社会与观点",
+        "科学探索",
+        "科技与商业"
+      ],
+      "sampleTitle": "A century ago, Keynes was fascinated by ancient currencies. But he never published"
+    }
+  ]
+}
