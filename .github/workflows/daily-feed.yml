@@ -47,3 +47,10 @@ jobs:
           git commit -m "chore(archive): add Kaoyan English I feed ${TODAY}"
           git push origin daily-feed
 
+      - name: Purge jsDelivr CDN edge cache immediately
+        run: |
+          TODAY=$(TZ=Asia/Shanghai date +'%Y-%m-%d')
+          MONTH=$(TZ=Asia/Shanghai date +'%Y-%m')
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@daily-feed/daily-feed.json" || true
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@daily-feed/index.json" || true
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@daily-feed/archive/${MONTH}/${TODAY}.json" || true
