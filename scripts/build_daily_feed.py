@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-EnglishVault (轻悦读) · 考研英语一每日外刊语料采集与永久归档脚本
+EnglishVault (轻悦读) · 考研英语一每日外刊语料采集与永久归档脚本（5 刊完整中短篇矩阵）
 - 纯 Python 标准库（零外部依赖，GitHub Actions 直接运行）
-- 来源在精不在多：聚焦高纯度免费全文源（The Conversation 美/英/澳 + The Guardian 观点/科学/科技/商业/教育）
-- 质量把关：过滤快讯/娱乐/游戏/体育/影评，按段落深度、完整短评优先与论证连接词密度综合评分
-- 跨天去重 + 永久按日归档：读取历史 archive/ 去重，输出 daily-feed.json、index.json 与 archive/YYYY-MM/YYYY-MM-DD.json
+- 精选 5 家免费无付费墙、天然 420-1080 词完整闭环的考研英语一高频外刊：
+  The Conversation / The Guardian / TIME / Smithsonian Magazine (Smart News) / NPR
+- 拒绝 2000+ 词超长特稿拦腰截断，强优先保留完整论证全文
+- 跨天去重 + 永久按日归档：输出 daily-feed.json、index.json 与 archive/YYYY-MM/YYYY-MM-DD.json
 """
 
 from __future__ import annotations
@@ -25,20 +26,28 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-USER_AGENT = "Mozilla/5.0 (compatible; EnglishVaultDailyBot/2.0; +https://github.com/567qzw/englishvault-feed)"
+USER_AGENT = "Mozilla/5.0 (compatible; EnglishVaultDailyBot/2.1; +https://github.com/567qzw/englishvault-feed)"
 
-# 高纯度考研英语一题源池（宁缺毋滥：剔除易混入娱乐/游戏的 culture 频道）
+# 5 刊完整中短篇矩阵（免费无墙、英美语域均衡、篇幅贴合考研英语一）
 FEEDS: List[Dict[str, str]] = [
-    # The Conversation（大学学者亲笔撰写的社科/科普/政策/经济短评，语域与结构最贴近英语一真题）
+    # 1. The Conversation（欧美澳大学学者短评，600-950 词完整全文）
     {"url": "https://theconversation.com/us/articles.atom", "source": "The Conversation", "topic": "社会与学术"},
     {"url": "https://theconversation.com/uk/articles.atom", "source": "The Conversation", "topic": "社会与政策"},
     {"url": "https://theconversation.com/au/articles.atom", "source": "The Conversation", "topic": "文化与教育"},
-    # The Guardian（历年英语一核心题源，仅保留观点/科学/科技/商业/教育 5 个高质频道）
+    # 2. The Guardian（英式评论、科学、科技、商业、教育）
     {"url": "https://www.theguardian.com/uk/commentisfree/rss", "source": "The Guardian", "topic": "社会与观点"},
     {"url": "https://www.theguardian.com/science/rss", "source": "The Guardian", "topic": "科学探索"},
     {"url": "https://www.theguardian.com/uk/technology/rss", "source": "The Guardian", "topic": "科技与商业"},
     {"url": "https://www.theguardian.com/uk/business/rss", "source": "The Guardian", "topic": "经济与商业"},
     {"url": "https://www.theguardian.com/education/rss", "source": "The Guardian", "topic": "教育与社会"},
+    # 3. TIME（时代周刊 — 美式时政、商业与社会评论，英语一超高频母刊）
+    {"url": "https://time.com/feed/", "source": "TIME", "topic": "社会与观点"},
+    # 4. Smithsonian Smart News（史密森尼短评专栏 — 650-950 词文化、历史、博物、科学发现）
+    {"url": "https://www.smithsonianmag.com/rss/smart-news/", "source": "Smithsonian", "topic": "文化与教育"},
+    # 5. NPR（美国国家公共广播 — 450-950 词美式科学、科技与深度报道）
+    {"url": "https://feeds.npr.org/1007/rss.xml", "source": "NPR", "topic": "科学探索"},
+    {"url": "https://feeds.npr.org/1019/rss.xml", "source": "NPR", "topic": "科技与商业"},
+    {"url": "https://feeds.npr.org/1001/rss.xml", "source": "NPR", "topic": "社会与观点"},
 ]
 
 SKIP_TITLE_RE = re.compile(
@@ -47,7 +56,7 @@ SKIP_TITLE_RE = re.compile(
     r"photos?|in pictures|sport|football|premier league|transfer|weather|obituary|"
     r"review:|book review|film review|tv review|album review|movie|cinema|netflix|"
     r"celebrity|royal family|gta|playstation|xbox|nintendo|video game|gaming|"
-    r"box office|horoscope|recipe|fashion week|red carpet|trailer|premiere"
+    r"box office|horoscope|recipe|fashion week|red carpet|trailer|premiere|wordle"
     r")\b"
 )
 
@@ -55,7 +64,7 @@ WIRE_NEWS_RE = re.compile(
     r"(?i)\b("
     r"breaking|arrested|charged with|sentenced to|dies aged|killed in|shot dead|"
     r"to face .* hearing|live updates|as it happened|morning mail|afternoon update|"
-    r"first edition|transfer window|match report"
+    r"first edition|transfer window|match report|murder|shooting|stabbing"
     r")\b"
 )
 
@@ -65,7 +74,9 @@ NOISE_PARA_RE = re.compile(
     r"related:|follow us|share this|comments|get the best|newsletter|click here|"
     r"originally published|this article is republished|disclosure statement|"
     r"the author does not work for|funding|support the guardian|guardianguardian|"
-    r"more on this story|source:|image:|listen to|watch:"
+    r"more on this story|source:|image:|listen to|watch:|copyright \d{4}|"
+    r"toggle caption|hide caption|enlarge this image|sponsor message|"
+    r"get the latest stories|smithsonian magazine|contact us at letters@time"
     r")"
 )
 
@@ -94,7 +105,7 @@ class ParagraphHTMLParser(HTMLParser):
         "script", "style", "figure", "figcaption", "aside", "nav",
         "footer", "header", "iframe", "svg", "noscript", "button", "form",
     }
-    BLOCK_TAGS = {"p", "h2", "h3", "blockquote", "li"}
+    BLOCK_TAGS = {"p", "blockquote"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -147,7 +158,7 @@ def clean_paragraph(raw: str) -> str:
     s = html.unescape(raw)
     s = s.replace("\u00a0", " ").replace("\u200b", "").replace("\ufeff", "")
     s = re.sub(r"\s+", " ", s).strip()
-    if len(s) < 40:
+    if len(s) < 42:
         return ""
     if NOISE_PARA_RE.search(s):
         return ""
@@ -159,6 +170,7 @@ def clean_paragraph(raw: str) -> str:
             "creative commons license",
             "guardian's independent journalism",
             "sign up to our",
+            "sign up for our",
             "newsletter every",
             "subscribe to",
             "read the original article",
@@ -166,11 +178,18 @@ def clean_paragraph(raw: str) -> str:
             "click here to",
             "do you have an opinion on the issues raised",
             "if you would like to submit a response",
+            "letters@time.com",
+            "support npr",
+            "get the latest from smithsonian",
+            "smithsonian institution",
+            "recommended videos",
+            "all rights reserved",
+            "privacy policy",
         )
     ):
         return ""
     ascii_letters = sum(1 for c in s if "a" <= c.lower() <= "z")
-    if ascii_letters < max(24, int(len(s) * 0.58)):
+    if ascii_letters < max(26, int(len(s) * 0.60)):
         return ""
     return s
 
@@ -185,7 +204,6 @@ def normalize_title(title: str) -> str:
 
 
 def extract_keywords(title: str, paragraphs: List[str], limit: int = 6) -> List[str]:
-    """Extract clean lowercase topical keywords to prepare corpus metadata for future RAG retrieval."""
     tokens = re.findall(r"\b[a-z]{5,18}\b", (title + " " + title + " " + " ".join(paragraphs[:4])).lower())
     counts = collections.Counter(t for t in tokens if t not in STOP_WORDS)
     return [w for w, _ in counts.most_common(limit)]
@@ -218,7 +236,7 @@ def extract_paragraphs_from_html(html_str: str) -> List[str]:
     return out
 
 
-def fetch_url(url: str, timeout: int = 16) -> Optional[str]:
+def fetch_url(url: str, timeout: int = 14) -> Optional[str]:
     req = urllib.request.Request(
         url,
         headers={
@@ -265,60 +283,63 @@ def child_link(elem: ET.Element) -> str:
 
 def trim_to_kaoyan_range(paragraphs: List[str]) -> Tuple[List[str], bool]:
     """
-    考研英语一黄金阅读篇幅：
-    - 400-960 词：保留完整原文（优先，保证论证收束完整）；
-    - > 960 词：在自然段完整收束处截取 580-780 词精读节选（标记 isExcerpt=True）。
+    考研英语一完整中短篇篇幅控制：
+    - < 380 词：过短快讯，放弃；
+    - 380–1080 词：100% 完整全文（优先，保证论证起承转合完整）；
+    - > 1800 词：超长深度特稿，不拦腰硬切，直接跳过；
+    - 1081–1800 词：仅保留自然段完整收束的 620–840 词精读节选（标记 isExcerpt=True，权重低于完整全文）。
     """
     wc = word_count(paragraphs)
-    if wc < 380:
+    if wc < 380 or wc > 1800:
         return [], False
-    if wc <= 960:
+    if wc <= 1080:
         return paragraphs, False
     kept: List[str] = []
     acc = 0
     for p in paragraphs:
         pw = len(p.split())
-        if acc >= 580 and acc + pw > 800:
+        if acc >= 620 and acc + pw > 860:
             break
         kept.append(p)
         acc += pw
-        if acc >= 720:
+        if acc >= 760:
             break
-    if acc < 440 or len(kept) < 3:
+    if acc < 460 or len(kept) < 4:
         return [], False
     return kept, True
 
 
 def score_kaoyan_fit(title: str, paragraphs: List[str], source: str, is_excerpt: bool) -> float:
-    """Quality heuristic tuned for authentic Kaoyan English I analytical essays."""
+    """Quality heuristic tuned for authentic Kaoyan English I complete essays."""
     wc = word_count(paragraphs)
     score = 50.0
 
     # Ideal full-essay Kaoyan length
-    if 460 <= wc <= 820:
+    if 460 <= wc <= 860:
         score += 24.0
-    elif 400 <= wc <= 960:
-        score += 14.0
+    elif 380 <= wc <= 1080:
+        score += 15.0
 
-    # Strongly prefer complete essays over chopped excerpts
+    # Strongly prefer complete essays over excerpts
     if not is_excerpt:
-        score += 18.0
+        score += 22.0
 
-    # Source preference: The Conversation essays mirror Kaoyan academic-accessible register best
+    # Balanced prestige boost across our 5 core publications
     if source == "The Conversation":
-        score += 14.0
-    elif source == "The Guardian":
-        score += 9.0
-
-    # Paragraph depth check: analytical essays have substantive paragraphs (avg 45-130 words);
-    # choppy wire-news articles have many 18-30 word paragraphs.
-    avg_pw = wc / max(1, len(paragraphs))
-    if 48 <= avg_pw <= 135:
+        score += 13.0
+    elif source in ("TIME", "Smithsonian"):
         score += 12.0
-    elif avg_pw < 36:
+    elif source in ("The Guardian", "NPR"):
+        score += 10.0
+
+    # Paragraph depth check: analytical essays have substantive paragraphs
+    avg_pw = wc / max(1, len(paragraphs))
+    if 45 <= avg_pw <= 135:
+        score += 12.0
+    elif avg_pw < 34:
         score -= 14.0
 
-    if 4 <= len(paragraphs) <= 13:
+    if 4 <= len(paragraphs) <= 15:
         score += 6.0
 
     # Analytical & argumentative discourse markers common in Kaoyan English I
@@ -328,20 +349,20 @@ def score_kaoyan_fit(title: str, paragraphs: List[str], source: str, is_excerpt:
         "researchers", "research", "study", "evidence", "suggests", "argument",
         "policy", "economic", "society", "social", "cognitive", "ethics",
         "regulation", "incentive", "consequence", "paradox", "shift", "impact",
+        "history", "cultural", "scientists", "discovery", "century", "system",
     )
     hits = sum(1 for m in markers if m in joined)
-    score += min(18.0, hits * 1.8)
+    score += min(18.0, hits * 1.6)
 
-    # Penalize breaking-news / wire-style headlines
     if WIRE_NEWS_RE.search(title):
-        score -= 22.0
+        score -= 24.0
     if len(title) > 125:
         score -= 6.0
 
     return score
 
 
-def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 8) -> List[Dict[str, object]]:
+def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 6) -> List[Dict[str, object]]:
     xml_text = fetch_url(feed_cfg["url"])
     if not xml_text:
         return []
@@ -357,6 +378,7 @@ def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 8) -> List[Di
             entries.append(elem)
 
     articles: List[Dict[str, object]] = []
+    page_fetches = 0
     for elem in entries[: max_items_per_feed * 3]:
         title = html.unescape(re.sub(r"\s+", " ", child_text(elem, "title"))).strip()
         title = re.sub(r"\s*\|\s*[A-Z][a-zA-Z\s.'-]{2,42}$", "", title).strip()
@@ -372,8 +394,9 @@ def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 8) -> List[Di
                 body_html = desc
 
         paragraphs = extract_paragraphs_from_html(body_html)
-        if word_count(paragraphs) < 380 and link.startswith("http"):
-            page_html = fetch_url(link, timeout=12)
+        if word_count(paragraphs) < 380 and link.startswith("http") and page_fetches < 6:
+            page_fetches += 1
+            page_html = fetch_url(link, timeout=11)
             if page_html:
                 m_art = re.search(r"<article\b[^>]*>([\s\S]*?)</article>", page_html, re.IGNORECASE)
                 scope = m_art.group(1) if m_art else page_html
@@ -388,7 +411,7 @@ def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 8) -> List[Di
         wc = word_count(trimmed)
         uid = hashlib.sha1((link or title).encode("utf-8")).hexdigest()[:12]
         fit = score_kaoyan_fit(title, trimmed, feed_cfg["source"], is_excerpt)
-        if fit < 58.0:
+        if fit < 62.0:
             continue
         articles.append(
             {
@@ -412,7 +435,6 @@ def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 8) -> List[Di
 
 
 def load_recent_archive_seen(archive_root: Path, exclude_date: str, lookback_days: int = 45) -> Tuple[Set[str], Set[str]]:
-    """Scan existing archived JSON files so freshly crawled daily issues never repeat recent articles."""
     seen_ids: Set[str] = set()
     seen_titles: Set[str] = set()
     archive_dir = archive_root / "archive"
@@ -438,7 +460,6 @@ def load_recent_archive_seen(archive_root: Path, exclude_date: str, lookback_day
 
 
 def rebuild_archive_index(archive_root: Path) -> Dict[str, object]:
-    """Build lightweight index.json listing every archived issue (newest first) for App browsing & future RAG."""
     archive_dir = archive_root / "archive"
     days: List[Dict[str, object]] = []
     total_articles = 0
@@ -496,7 +517,7 @@ def build_daily_payload(
     hist_titles = seen_titles or set()
 
     for feed_cfg in FEEDS:
-        items = parse_feed(feed_cfg, max_items_per_feed=7)
+        items = parse_feed(feed_cfg, max_items_per_feed=5)
         print(f"[feed] {feed_cfg['source']} ({feed_cfg['topic']}): {len(items)} quality candidates")
         for item in items:
             norm_t = normalize_title(str(item["title"]))
@@ -506,8 +527,6 @@ def build_daily_payload(
             item["_is_repeat"] = (str(item["id"]) in hist_ids) or (norm_t in hist_titles)
             raw_pool.append(item)
 
-    # Strongly prioritize brand-new articles not seen in previous archived days;
-    # only fall back to recent items if RSS feeds had an unusually quiet day.
     fresh_pool = [x for x in raw_pool if not x["_is_repeat"]]
     repeat_pool = [x for x in raw_pool if x["_is_repeat"]]
     fresh_pool.sort(key=lambda x: float(x["score"]), reverse=True)
@@ -515,13 +534,17 @@ def build_daily_payload(
 
     ordered = fresh_pool + repeat_pool
 
-    # Round-robin across sources & topics so each day feels well-rounded
+    # Round-robin across all 5 publications so every day feels diverse and balanced
+    source_priority = ["TIME", "The Conversation", "Smithsonian", "The Guardian", "NPR"]
     by_source: Dict[str, List[Dict[str, object]]] = {}
     for item in ordered:
         by_source.setdefault(str(item["source"]), []).append(item)
 
     selected: List[Dict[str, object]] = []
-    source_keys = sorted(by_source.keys(), key=lambda k: 0 if k == "The Conversation" else 1)
+    source_keys = sorted(
+        by_source.keys(),
+        key=lambda k: source_priority.index(k) if k in source_priority else 99,
+    )
     while len(selected) < target_count and source_keys:
         next_keys: List[str] = []
         for sk in source_keys:
