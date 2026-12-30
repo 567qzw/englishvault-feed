@@ -362,7 +362,7 @@ def score_kaoyan_fit(title: str, paragraphs: List[str], source: str, is_excerpt:
     return score
 
 
-def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 6) -> List[Dict[str, object]]:
+def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 7) -> List[Dict[str, object]]:
     xml_text = fetch_url(feed_cfg["url"])
     if not xml_text:
         return []
@@ -394,7 +394,7 @@ def parse_feed(feed_cfg: Dict[str, str], max_items_per_feed: int = 6) -> List[Di
                 body_html = desc
 
         paragraphs = extract_paragraphs_from_html(body_html)
-        if word_count(paragraphs) < 380 and link.startswith("http") and page_fetches < 6:
+        if word_count(paragraphs) < 380 and link.startswith("http") and page_fetches < 10:
             page_fetches += 1
             page_html = fetch_url(link, timeout=11)
             if page_html:
@@ -507,7 +507,7 @@ def rebuild_archive_index(archive_root: Path) -> Dict[str, object]:
 
 
 def build_daily_payload(
-    target_count: int = 12,
+    target_count: int = 20,
     seen_ids: Optional[Set[str]] = None,
     seen_titles: Optional[Set[str]] = None,
 ) -> Dict[str, object]:
@@ -517,7 +517,7 @@ def build_daily_payload(
     hist_titles = seen_titles or set()
 
     for feed_cfg in FEEDS:
-        items = parse_feed(feed_cfg, max_items_per_feed=5)
+        items = parse_feed(feed_cfg, max_items_per_feed=7)
         print(f"[feed] {feed_cfg['source']} ({feed_cfg['topic']}): {len(items)} quality candidates")
         for item in items:
             norm_t = normalize_title(str(item["title"]))
@@ -534,12 +534,20 @@ def build_daily_payload(
 
     ordered = fresh_pool + repeat_pool
 
-    # Round-robin across all 5 publications so every day feels diverse and balanced
+    # Dual-balanced selection: round-robin across all 5 publications while preferring
+    # underrepresented short topics (科学 / 科技 / 经济 / 教育 / 社会) so both sources & tabs stay even.
+    def short_topic(t: str) -> str:
+        for key in ("科学", "科技", "经济", "教育", "社会", "文化"):
+            if key in t:
+                return key
+        return t[:2]
+
     source_priority = ["TIME", "The Conversation", "Smithsonian", "The Guardian", "NPR"]
     by_source: Dict[str, List[Dict[str, object]]] = {}
     for item in ordered:
         by_source.setdefault(str(item["source"]), []).append(item)
 
+    topic_counts: Dict[str, int] = collections.Counter()
     selected: List[Dict[str, object]] = []
     source_keys = sorted(
         by_source.keys(),
@@ -550,7 +558,20 @@ def build_daily_payload(
         for sk in source_keys:
             bucket = by_source[sk]
             if bucket and len(selected) < target_count:
-                selected.append(bucket.pop(0))
+                # Among top candidates in this source, lightly favor less-represented topics
+                best_idx = 0
+                best_val = -1e9
+                for idx, cand in enumerate(bucket[:6]):
+                    st = short_topic(str(cand["topic"]))
+                    val = float(cand["score"]) - topic_counts[st] * 7.5
+                    if cand["_is_repeat"]:
+                        val -= 100.0
+                    if val > best_val:
+                        best_val = val
+                        best_idx = idx
+                picked = bucket.pop(best_idx)
+                topic_counts[short_topic(str(picked["topic"]))] += 1
+                selected.append(picked)
             if bucket:
                 next_keys.append(sk)
         source_keys = next_keys
@@ -590,7 +611,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Build & archive daily Kaoyan English I reading feed")
     parser.add_argument("output", nargs="?", help="Optional single-file output path (legacy mode)")
     parser.add_argument("--archive-dir", help="Archive root directory containing archive/, index.json, daily-feed.json")
-    parser.add_argument("--count", type=int, default=12, help="Number of curated articles per day (default: 12)")
+    parser.add_argument("--count", type=int, default=20, help="Number of curated articles per day (default: 20)")
     args = parser.parse_args()
 
     now_utc = datetime.datetime.now(datetime.timezone.utc)
