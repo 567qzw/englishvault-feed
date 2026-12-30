@@ -2,7 +2,7 @@
   "format": "englishvault-feed-index",
   "version": 1,
   "examTarget": "考研英语一",
-  "updatedAt": "2026-12-30T02:52:41Z",
+  "updatedAt": "2026-12-30T07:34:55Z",
   "latestDate": "2026-12-30",
   "totalDays": 1,
   "totalArticles": 12,
@@ -12,19 +12,21 @@
       "count": 12,
       "path": "archive/2026-12/2026-12-30.json",
       "sources": [
+        "NPR",
+        "Smithsonian",
+        "TIME",
         "The Conversation",
         "The Guardian"
       ],
       "topics": [
         "教育与社会",
         "文化与教育",
-        "社会与学术",
         "社会与政策",
         "社会与观点",
         "科学探索",
         "科技与商业"
       ],
-      "sampleTitle": "A century ago, Keynes was fascinated by ancient currencies. But he never published"
+      "sampleTitle": "How Americans Feel About the U.S. Striking Cuba, According to Early Polls"
     }
   ]
 }
