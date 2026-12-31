@@ -2,11 +2,33 @@
   "format": "englishvault-feed-index",
   "version": 1,
   "examTarget": "考研英语一",
-  "updatedAt": "2026-12-30T07:39:15Z",
-  "latestDate": "2026-12-30",
-  "totalDays": 1,
-  "totalArticles": 20,
+  "updatedAt": "2026-12-31T02:53:27Z",
+  "latestDate": "2026-12-31",
+  "totalDays": 2,
+  "totalArticles": 40,
   "days": [
+    {
+      "dateKey": "2026-12-31",
+      "count": 20,
+      "path": "archive/2026-12/2026-12-31.json",
+      "sources": [
+        "NPR",
+        "Smithsonian",
+        "TIME",
+        "The Conversation",
+        "The Guardian"
+      ],
+      "topics": [
+        "教育与社会",
+        "文化与教育",
+        "社会与学术",
+        "社会与政策",
+        "社会与观点",
+        "科学探索",
+        "科技与商业"
+      ],
+      "sampleTitle": "Five Predictions for a Pivotal Year in AI"
+    },
     {
       "dateKey": "2026-12-30",
       "count": 20,
